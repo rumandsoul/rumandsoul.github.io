@@ -1,0 +1,79 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// We’ll store app-level roles here (ties to Supabase auth user via user_id).
+model Profile {
+  id        String   @id @default(uuid())
+  userId    String   @unique            // = auth.users.id in Supabase
+  role      Role     @default(ANALYST)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum Role {
+  ADMIN
+  ANALYST
+  VIEWER
+}
+
+/// Core record replacing your “sheet per security”
+model Security {
+  id          String   @id @default(uuid())
+  securityKey String   @unique
+  name        String
+  type        String   // "stock" | "bond" | etc. (we’ll normalize later)
+  currency    String   // e.g., "USD", "CAD"
+  isActive    Boolean  @default(true)
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  AttributeValues AttributeValue[]
+}
+
+/// Flexible attributes (like your user-defined characteristics)
+model Attribute {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  dataType  String   // "text" | "number" | "date" | "boolean" | "select"
+  listId    String?  // for dropdown lists (we’ll add that table later)
+  isRequired Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  Values AttributeValue[]
+}
+
+/// EAV row to attach any attribute to any security
+model AttributeValue {
+  id          String   @id @default(uuid())
+  securityId  String
+  attributeId String
+  // store typed data in a JSONB column; we’ll enforce type in the app
+  value       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  Security  Security  @relation(fields: [securityId], references: [id])
+  Attribute Attribute @relation(fields: [attributeId], references: [id])
+
+  @@unique([securityId, attributeId]) // one value per attribute per security
+}
+
+/// Simple audit trail
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  payload    Json?
+  createdAt  DateTime @default(now())
+}
